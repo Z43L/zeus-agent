@@ -34,7 +34,7 @@ from hermes_cli.config import (
 # when hermes_constants is cached from a pre-update version during `hermes update`.
 from hermes_cli.setup import (
     print_header, print_info, print_success, print_warning, print_error,
-    prompt, prompt_choice, prompt_yes_no,
+    prompt, prompt_choice, prompt_yes_no, _configure_cloudflare_tunnel,
 )
 from hermes_cli.colors import Colors, color
 
@@ -3258,6 +3258,23 @@ def _setup_sms():
     """Configure SMS (Twilio) via the standard platform setup."""
     sms_platform = next(p for p in _PLATFORMS if p["key"] == "sms")
     _setup_standard_platform(sms_platform)
+    print()
+    raw_port = prompt("  Webhook port for inbound SMS (default: 8080)", "8080").strip()
+    webhook_port = 8080
+    if raw_port:
+        try:
+            webhook_port = int(raw_port)
+            save_env_value("SMS_WEBHOOK_PORT", str(webhook_port))
+            print_success(f"  Saved SMS_WEBHOOK_PORT={webhook_port}")
+        except ValueError:
+            print_warning("  Invalid port, using default 8080")
+
+    _configure_cloudflare_tunnel(
+        service_label="SMS Twilio",
+        local_port=webhook_port,
+        endpoint_path="/webhooks/twilio",
+        save_url_env="SMS_WEBHOOK_URL",
+    )
 
 
 def _setup_dingtalk():
@@ -4084,6 +4101,42 @@ def _configure_platform(platform: dict) -> None:
         print_info(f"  {platform['install_hint']}")
 
 
+def _setup_gateway_cloudflare_endpoint() -> None:
+    """Offer a generic Cloudflare Tunnel setup for a gateway HTTP endpoint."""
+    print()
+    if not prompt_yes_no(
+        "Expose a gateway endpoint through Cloudflare (static domain)?",
+        False,
+    ):
+        return
+
+    raw_port = prompt(
+        "  Local gateway port to expose (default: WEBHOOK_PORT or 8644)",
+        get_env_value("WEBHOOK_PORT") or "8644",
+    ).strip()
+    local_port = 8644
+    if raw_port:
+        try:
+            local_port = int(raw_port)
+        except ValueError:
+            print_warning("  Invalid port, using default 8644")
+
+    raw_path = prompt(
+        "  Public path suffix (default: /webhooks/<route-name>)",
+        "/webhooks/<route-name>",
+    ).strip()
+    endpoint_path = raw_path or "/webhooks/<route-name>"
+    if not endpoint_path.startswith("/"):
+        endpoint_path = f"/{endpoint_path}"
+
+    _configure_cloudflare_tunnel(
+        service_label="Gateway Endpoint",
+        local_port=local_port,
+        endpoint_path=endpoint_path,
+        save_url_env="HERMES_GATEWAY_PUBLIC_URL",
+    )
+
+
 def gateway_setup():
     """Interactive setup for messaging platforms + gateway service."""
     if is_managed():
@@ -4149,6 +4202,8 @@ def gateway_setup():
             break
 
         _configure_platform(platforms[choice])
+
+    _setup_gateway_cloudflare_endpoint()
 
     # ── Post-setup: offer to install/restart gateway ──
     # Consider any platform (built-in or plugin) where the user has made

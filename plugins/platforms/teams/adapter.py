@@ -593,6 +593,7 @@ def interactive_setup() -> None:
         get_env_value,
         save_env_value,
     )
+    from hermes_cli.setup import _configure_cloudflare_tunnel
     from hermes_cli.cli_output import (
         prompt,
         prompt_yes_no,
@@ -635,6 +636,24 @@ def interactive_setup() -> None:
         print_warning("Tenant ID is required — skipping Teams setup")
         return
     save_env_value("TEAMS_TENANT_ID", tenant_id.strip())
+
+    raw_port = prompt("Webhook port (default 3978)", default=get_env_value("TEAMS_PORT") or "3978")
+    port = 3978
+    if raw_port:
+        try:
+            port = int(raw_port)
+            save_env_value("TEAMS_PORT", str(port))
+        except ValueError:
+            print_warning("Invalid port, using default 3978")
+
+    public_base = _configure_cloudflare_tunnel(
+        service_label="Teams",
+        local_port=port,
+        endpoint_path="/api/messages",
+    )
+    if public_base:
+        print_info("Use this command to set/update your Teams bot endpoint:")
+        print_info(f"  teams app update --id <teamsAppId> --endpoint \"{public_base}/api/messages\"")
 
     print()
     print_info("To find your AAD object ID for the allowlist: teams status --verbose")

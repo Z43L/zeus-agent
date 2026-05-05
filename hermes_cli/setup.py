@@ -2321,10 +2321,12 @@ def _setup_webhooks():
     print()
 
     port = prompt("Webhook port (default 8644)")
+    webhook_port = 8644
     if port:
         try:
-            save_env_value("WEBHOOK_PORT", str(int(port)))
-            print_success(f"Webhook port set to {port}")
+            webhook_port = int(port)
+            save_env_value("WEBHOOK_PORT", str(webhook_port))
+            print_success(f"Webhook port set to {webhook_port}")
         except ValueError:
             print_warning("Invalid port number, using default 8644")
 
@@ -2336,6 +2338,11 @@ def _setup_webhooks():
         print_warning("No secret set — you must configure per-route secrets in config.yaml")
 
     save_env_value("WEBHOOK_ENABLED", "true")
+    _configure_cloudflare_tunnel(
+        service_label="Webhooks",
+        local_port=webhook_port,
+        endpoint_path="/webhooks/<route-name>",
+    )
     print()
     print_success("Webhooks enabled! Next steps:")
     from hermes_constants import display_hermes_home as _dhh
@@ -2348,6 +2355,74 @@ def _setup_webhooks():
     print()
     print_info("   Open config in your editor:  hermes config edit")
     print_info("   Open config in your editor:  hermes config edit")
+
+
+def _configure_cloudflare_tunnel(
+    *,
+    service_label: str,
+    local_port: int,
+    endpoint_path: str = "",
+    save_url_env: str | None = None,
+) -> str | None:
+    """Optional helper: guide Cloudflare Tunnel setup from interactive setup.
+
+    Returns the public base URL when available.
+    """
+    print()
+    if not prompt_yes_no(
+        f"Configure Cloudflare Tunnel for {service_label} now?",
+        False,
+    ):
+        return None
+
+    if not shutil.which("cloudflared"):
+        print_warning("cloudflared not found in PATH.")
+        print_info("Install: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/")
+        return None
+
+    mode = prompt_choice(
+        "Tunnel mode",
+        [
+            "Static domain (recommended)",
+            "Quick tunnel (random trycloudflare URL)",
+        ],
+        0,
+    )
+
+    public_base_url = None
+    if mode == 0:
+        default_name = f"zeus-{service_label.lower().replace(' ', '-')}"
+        tunnel_name = prompt("Tunnel name", default_name).strip() or default_name
+        domain = prompt("Public hostname (e.g. bot.example.com)").strip()
+        if not domain:
+            print_warning("No hostname provided. Skipping Cloudflare tunnel helper.")
+            return None
+        public_base_url = f"https://{domain}"
+        print()
+        print_info("Run these commands once on this machine:")
+        print_info("  cloudflared tunnel login")
+        print_info(f"  cloudflared tunnel create {tunnel_name}")
+        print_info(f"  cloudflared tunnel route dns {tunnel_name} {domain}")
+        print_info(f"  cloudflared tunnel run --url http://localhost:{local_port} {tunnel_name}")
+    else:
+        print()
+        print_info("Run this command to start a temporary tunnel:")
+        print_info(f"  cloudflared tunnel --url http://localhost:{local_port}")
+        print_info("Then copy the generated https://*.trycloudflare.com URL.")
+        pasted_url = prompt("Paste the generated public base URL (or leave empty)").strip()
+        if pasted_url:
+            public_base_url = pasted_url.rstrip("/")
+
+    if save_url_env and public_base_url:
+        full_url = public_base_url + endpoint_path
+        save_env_value(save_url_env, full_url)
+        print_success(f"Saved {save_url_env}={full_url}")
+
+    if public_base_url:
+        full_url = public_base_url + endpoint_path
+        print_success(f"Public endpoint: {full_url}")
+
+    return public_base_url
 
 
 def setup_gateway(config: dict):
@@ -2378,6 +2453,13 @@ def setup_gateway(config: dict):
 
     for idx in selected:
         _configure_platform(platforms[idx])
+
+    _configure_cloudflare_tunnel(
+        service_label="Gateway Endpoint",
+        local_port=int(get_env_value("WEBHOOK_PORT") or "8644"),
+        endpoint_path="/webhooks/<route-name>",
+        save_url_env="HERMES_GATEWAY_PUBLIC_URL",
+    )
 
     # ── Gateway Service Setup ──
     # Count any platform (built-in or plugin) the user configured during this

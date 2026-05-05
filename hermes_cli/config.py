@@ -2363,6 +2363,14 @@ OPTIONAL_ENV_VARS = {
         "password": True,
         "category": "messaging",
     },
+    "HERMES_GATEWAY_PUBLIC_URL": {
+        "description": "Public Cloudflare URL for your exposed gateway endpoint (for example https://bot.example.com/webhooks/github-pr).",
+        "prompt": "Gateway public URL",
+        "url": None,
+        "password": False,
+        "category": "messaging",
+        "advanced": True,
+    },
 
     # ── Agent settings ──
     # NOTE: MESSAGING_CWD was removed here — use terminal.cwd in config.yaml
