@@ -250,6 +250,11 @@ install_optional_submodules() {
 }
 
 install_sqlite_vec() {
+    if is_termux; then
+        echo -e "${CYAN}→${NC} Skipping sqlite-vec in Termux"
+        return
+    fi
+
     echo -e "${CYAN}→${NC} Verifying sqlite-vec..."
 
     if "$SETUP_PYTHON" -c "import sqlite_vec" >/dev/null 2>&1; then
@@ -274,8 +279,15 @@ install_sqlite_vec() {
 install_zeus_rag_memory_stack() {
     echo -e "${CYAN}→${NC} Installing Zeus RAG/memory stack dependencies..."
 
-    local deps=(
-        "sqlite-vec"
+    local deps=()
+
+    if is_termux; then
+        echo -e "${CYAN}→${NC} Skipping sqlite-vec in Termux"
+    else
+        deps+=("sqlite-vec")
+    fi
+
+    deps+=(
         "haystack-ai"
         "llama-index"
         "dspy"
@@ -379,8 +391,11 @@ run_smoke_checks() {
         return
     fi
 
-    echo -e "${CYAN}→${NC} Running sqlite-vec smoke check..."
-    "$SETUP_PYTHON" - <<'PY'
+    if is_termux; then
+        echo -e "${CYAN}→${NC} Skipping sqlite-vec smoke check in Termux"
+    else
+        echo -e "${CYAN}→${NC} Running sqlite-vec smoke check..."
+        "$SETUP_PYTHON" - <<'PY'
 import sqlite3
 import sys
 
@@ -395,7 +410,8 @@ conn.enable_load_extension(True)
 sqlite_vec.load(conn)
 print("sqlite-vec loaded into sqlite3 successfully")
 PY
-    echo -e "${GREEN}✓${NC} sqlite-vec runtime smoke check passed"
+        echo -e "${GREEN}✓${NC} sqlite-vec runtime smoke check passed"
+    fi
 
     echo -e "${CYAN}→${NC} Running import smoke check for RAG/memory stack..."
     "$SETUP_PYTHON" - <<'PY'
