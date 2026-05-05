@@ -1,0 +1,3 @@
+{"query":"What feature manages context when token limits are near?","expected_sources":["AGENTS.md"],"expected_facts":["context engine","compressor"]}
+{"query":"How do I run tests in this repository?","expected_sources":["AGENTS.md"],"expected_facts":["scripts/run_tests.sh","do not call pytest directly"]}
+{"query":"Where are Hermes logs stored?","expected_sources":["AGENTS.md"],"expected_facts":["~/.hermes/logs","agent.log","errors.log"]}
